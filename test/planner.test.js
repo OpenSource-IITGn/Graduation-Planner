@@ -69,3 +69,19 @@ describe('plan files', () => {
     expect(planFileName({ name: "Asha's plan" })).toBe('Ashas plan.gradplan.json');
   });
 });
+
+describe('basket for a course entered in the dialog', () => {
+  const course = code => ({ code, title: CAT[code].title, cr: 4, kind: 'course' });
+  it('moves an existing course to the basket of the new one', () => {
+    const e = createEngine(actions.freshPlan('EE', 2024)), core = e.basket('dc').req[0];
+    expect(e.basketFor(course(core), { id: 'a', b: 'oe' })).toBe('dc');
+  });
+  it('keeps a slot basket the course can go in', () => {
+    const e = createEngine(actions.freshPlan('EE', 2024));
+    expect(e.basketFor(course('EE605'), { id: 'a', ph: 1, b: 'oe' })).toBe('oe');
+  });
+  it('leaves a slot basket for a compulsory course', () => {
+    const e = createEngine(actions.freshPlan('EE', 2024)), core = e.basket('dc').req[0];
+    expect(e.basketFor(course(core), { id: 'a', ph: 1, b: 'oe' })).toBe('dc');
+  });
+});

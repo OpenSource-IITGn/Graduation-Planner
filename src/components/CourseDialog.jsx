@@ -17,14 +17,16 @@ const toCourse = f => ({
 export default function CourseDialog({ course, isNew, fixed, pick: startWith, engine, onClose, onSave, onDelete }) {
   const { plan } = engine;
   // auto: keep suggesting the best basket until the student picks one
-  const applyAuto = f => (f.auto ? { ...f, b: engine.suggest(toCourse(f), course.id) } : f);
+  const applyAuto = f => (f.auto ? { ...f, b: engine.basketFor(toCourse(f), course) } : f);
+  // Choosing a different course starts suggesting again, unless the dialog was opened for one basket
+  const recode = (f, code) => (!fixed && cleanCode(code) !== cleanCode(f.code) ? { ...f, auto: true } : f);
   const known = (f, code) => ({
     ...f, title: CAT[code].title,
     cr: f.kind === 'online' ? f.cr : creditOf(code, plan.year),
     kind: code === 'IN498' ? 'ext' : f.kind,
     note: CAT[code].known || f.kind === 'online' ? '' : ASSUMED,
   });
-  const picked = (f, code) => applyAuto({ ...known(f, code), code: codeText(code), q: '', browse: false });
+  const picked = (f, code) => applyAuto({ ...known(recode(f, codeText(code)), code), code: codeText(code), q: '', browse: false });
 
   const [f, setF] = useState(() => {
     const first = {
@@ -40,7 +42,9 @@ export default function CourseDialog({ course, isNew, fixed, pick: startWith, en
   const typeCode = e => {
     const text = e.target.value, code = cleanCode(text);
     setF(f => {
-      let next = { ...f, code: text, note: '' };
+      // wait for a whole code before moving the course to another basket
+      const whole = Object.hasOwn(CAT, code) || /^[A-Z]+\d{3}$/.test(code);
+      let next = { ...(whole ? recode(f, code) : f), code: text, note: '' };
       if (Object.hasOwn(CAT, code) && !isTBD(code)) next = known(next, code);
       if (/[1-4]99$/.test(code)) next.kind = 'project';
       return applyAuto(next);

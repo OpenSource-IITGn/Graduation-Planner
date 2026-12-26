@@ -65,6 +65,13 @@ export function createEngine(plan) {
     return b ? b.id : room(basket('oe')) ? 'oe' : 'x';
   }
 
+  // Basket for a course entered in the dialog. An empty slot keeps its own basket
+  // if the course can go there, unless the course is compulsory somewhere else
+  function basketFor(c, entry) {
+    const best = suggest(c, entry.id), own = entry.ph && basket(entry.b);
+    return own && fits(c, own) && !inList(c, basket(best).req) ? own.id : best;
+  }
+
   // What the advisories say about an online course in this place. Returns [verdict, text]: ok, no or ask
   function onlineRule(c) {
     const b = basket(c.b), own = programme.name, M = MINORS[c.goal];
@@ -220,5 +227,5 @@ export function createEngine(plan) {
     return o.join('\n');
   }
 
-  return { plan, programme, baskets, basket, inBasket, missing, fits, split, suggest, onlineRule, sharedOE, goalState, totals, checks, verdict, asText };
+  return { plan, programme, baskets, basket, inBasket, missing, fits, split, suggest, basketFor, onlineRule, sharedOE, goalState, totals, checks, verdict, asText };
 }
