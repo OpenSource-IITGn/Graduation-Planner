@@ -48,3 +48,4 @@ dialog input:not([type=checkbox]),dialog select{width:100%}.cb{display:flex;alig
 #sug{max-height:210px;overflow:auto}
 #toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:12px 18px;border-radius:10px;width:max-content;max-width:calc(100vw - 32px);z-index:9}#toast:empty{display:none}
 footer{border-top:1px solid var(--line);margin-top:20px}footer p{max-width:80ch}
+.credit{background:var(--sunk);text-align:center;padding:16px;font-weight:600}.credit a{color:var(--act);text-underline-offset:3px}

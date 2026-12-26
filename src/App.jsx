@@ -67,6 +67,9 @@ export default function App() {
         <div className="wrap sm">
           <p>Rules come from Academic Affairs Advisory 13 (November 2026) and Advisory 63 on minors (version 1.11, September 2026), for students admitted from AY 2022-23. Where the advisories give no credits for a course, the planner fills in 4, so check these against the course listing. This is an unofficial planning aid, not run by IIT Gandhinagar. Your faculty advisor and the academic office confirm what counts.</p>
         </div>
+        <div className="credit">
+          Created by <a href="https://www.linkedin.com/in/kalpshah18" target="_blank" rel="noopener noreferrer">Kalp Shah</a>
+        </div>
       </footer>
 
       {dialog?.type === 'course' && (
