@@ -12,7 +12,7 @@ function download(name, text) {
   setTimeout(() => URL.revokeObjectURL(url), 5000);
 }
 
-export default function Header({ plan, engine, checks, saved, canUndo, change, replace, undo, toast, newCourse }) {
+export default function Header({ plan, engine, checks, saved, canUndo, change, replace, undo, toast, newCourse, onImport }) {
   const file = useRef(null);
 
   const retarget = (prog, year) => {
@@ -58,6 +58,7 @@ export default function Header({ plan, engine, checks, saved, canUndo, change, r
         <label>Admitted in<select id="year" value={plan.year} onChange={e => retarget(plan.prog, +e.target.value)}><Options items={years.map(y => [y, yearName(y)])} /></select></label>
         <label>Current semester<select id="cur" value={plan.cur} onChange={e => { const v = +e.target.value; change(p => { p.cur = v; }); }}><Options items={[...plan.terms.filter(t => t % 1 === 0).map(t => [t, termName(t)]), [99, 'All finished']]} /></select></label>
         <button className="go" id="add" onClick={() => newCourse()}>Add a course</button>
+        <button id="import" onClick={onImport}>Paste from IMS</button>
         <button id="online" onClick={() => newCourse({ kind: 'online', plat: 'nptel', cr: '' })}>Add online course</button>
         <button id="undo" disabled={!canUndo} onClick={undo}>Undo</button>
         <label>Start again from<select id="reset" value="" onChange={e => startAgain(e.target.value)}><Options items={[['', 'Choose…'], ['path', 'Sample path'], ['core', 'Compulsory courses only'], ['none', 'Empty plan']]} /></select></label>
@@ -67,7 +68,7 @@ export default function Header({ plan, engine, checks, saved, canUndo, change, r
         <button id="copy" onClick={copy}>Copy as text</button>
       </div>
       <p className="sm" id="hint" style={{ marginTop: 12 }}>
-        {!plan.courses.length && 'Your plan is empty. Set your programme, admission year and current semester, then add your Semester 1 courses. If you saved a plan before, choose Open plan file.'}
+        {!plan.courses.length && 'Your plan is empty. Set your programme, admission year and current semester, then add your Semester 1 courses, or choose Paste from IMS to bring in every course you have done. If you saved a plan before, choose Open plan file.'}
       </p>
       <Tally totals={engine.totals()} />
       <Verdict {...engine.verdict(checks, engine.totals())} />
