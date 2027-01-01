@@ -10,13 +10,14 @@ import Goals from './components/Goals.jsx';
 import Attention from './components/Attention.jsx';
 import CourseDialog from './components/CourseDialog.jsx';
 import BasketDialog from './components/BasketDialog.jsx';
+import ImportDialog from './components/ImportDialog.jsx';
 import NewBasketDialog from './components/NewBasketDialog.jsx';
 
 export default function App() {
   const { plan, saved, canUndo, change, replace, undo } = usePlan();
   const engine = useMemo(() => createEngine(plan), [plan]);
   const checks = useMemo(() => engine.checks(), [engine]);
-  const [dialog, setDialog] = useState(null); // {type:'course'|'basket'|'newBasket', ...}
+  const [dialog, setDialog] = useState(null); // {type:'course'|'basket'|'newBasket'|'import', ...}
   const [message, setMessage] = useState('');
   const timer = useRef();
 
@@ -46,6 +47,11 @@ export default function App() {
     change(p => actions.deleteCourse(p, id));
     toast('Deleted. Undo brings it back.');
   };
+  const importCourses = (rows, year, cur) => {
+    close();
+    const { added, updated } = change(p => actions.importCourses(p, rows, year, cur));
+    toast(`${[added && `Added ${added}`, updated && `updated ${updated}`].filter(Boolean).join(', ').replace(/^u/, 'U')} from the ims. Check the baskets. Undo reverses it.`);
+  };
   const addToGoal = goal => {
     const oe = engine.basket('oe');
     const share = engine.sharedOE().size < 2 && total(real(engine.inBasket('oe'))) < oe.target;
@@ -54,7 +60,7 @@ export default function App() {
 
   return (
     <>
-      <Header {...{ plan, engine, checks, saved, canUndo, change, replace, undo, toast, newCourse }} />
+      <Header {...{ plan, engine, checks, saved, canUndo, change, replace, undo, toast, newCourse }} onImport={() => setDialog({ type: 'import' })} />
       <main className="wrap">
         <Baskets engine={engine} onOpen={openBasket} onAdd={() => setDialog({ type: 'newBasket' })} />
         <Board engine={engine} change={change} onOpen={openCourse} onAdd={term => newCourse({ term })} />
@@ -84,6 +90,7 @@ export default function App() {
       {dialog?.type === 'newBasket' && (
         <NewBasketDialog onClose={close} onSave={(name, target) => { close(); change(p => actions.addBasket(p, name, target)); }} />
       )}
+      {dialog?.type === 'import' && <ImportDialog plan={plan} onClose={close} onImport={importCourses} />}
       <div id="toast" role="status">{message}</div>
     </>
   );

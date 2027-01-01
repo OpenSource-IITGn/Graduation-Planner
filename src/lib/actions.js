@@ -54,6 +54,24 @@ export function saveCourse(plan, id, fields) {
   else plan.courses.push({ id: uid(), ph: 0, ...fields });
   return !!s;
 }
+
+// Bring in courses from the ims (rows from reviewPortal), oldest first so that earlier
+// courses fill the baskets first. Courses already in the plan keep their basket.
+export function importCourses(plan, rows, year, cur) {
+  if (year !== plan.year) retarget(plan, plan.prog, year);
+  plan.cur = cur;
+  plan.terms = [...new Set([...plan.terms, ...rows.map(r => r.term), ...(cur === 99 ? [] : [cur])])].sort((a, b) => a - b);
+  const { suggest } = createEngine(plan); // reads plan.courses live as they are added
+  let added = 0, updated = 0;
+  for (const { match, code, title, cr, term, kind } of [...rows].sort((a, b) => a.term - b.term)) {
+    const old = match && plan.courses.find(c => c.id === match);
+    if (old) { Object.assign(old, { code, title, cr, term }); updated++; continue; }
+    const c = { code, title, cr, term, kind, plat: '', goal: '', okd: 0 };
+    saveCourse(plan, null, { ...c, b: suggest(c) });
+    added++;
+  }
+  return { added, updated };
+}
 export const deleteCourse = (plan, id) => { plan.courses = plan.courses.filter(c => c.id !== id); };
 export const moveCourse = (plan, id, term) => { const c = plan.courses.find(c => c.id === id); if (c) c.term = term; };
 

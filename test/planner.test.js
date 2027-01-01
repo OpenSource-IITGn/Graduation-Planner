@@ -4,6 +4,7 @@ import { PROGRAMMES, samplePath } from '../src/data/programmes.js';
 import { MINORS } from '../src/data/minors.js';
 import * as actions from '../src/lib/actions.js';
 import { createEngine } from '../src/lib/engine.js';
+import { admissionYear, currentAfter, parsePortal, reviewPortal } from '../src/lib/portal.js';
 import { planFileName, readPlanFile, writePlanFile } from '../src/lib/planFile.js';
 
 const planned = (prog, year, mode) => { const p = actions.freshPlan(prog, year); p.cur = 1; actions.startAgain(p, mode); return p; };
@@ -83,5 +84,86 @@ describe('basket for a course entered in the dialog', () => {
   it('leaves a slot basket for a compulsory course', () => {
     const e = createEngine(actions.freshPlan('EE', 2024)), core = e.basket('dc').req[0];
     expect(e.basketFor(course(core), { id: 'a', ph: 1, b: 'oe' })).toBe('dc');
+  });
+});
+
+describe('courses pasted from the portal', () => {
+  const PAGE = [
+    ['2026-2027 Semester I', 'CS 329', 'Foundations of AI: Multiagent Systems', '4', 'A'],
+    ['2026-2027 Semester I', 'CS 499-I', 'Project Course', '4', 'A'],
+    ['2026-2027 Semester I', 'CS 613', 'Natural Language Processing', '4', 'A-'],
+    ['2026-2027 Semester I', 'IN 105', 'Comprehensive Viva Voce', '0', 'P'],
+    ['2025-2026 Summer Term', 'HS 326', 'Harappan Civilization', '4', 'B'],
+    ['2025-2026 Semester II', 'CS 201', 'Theory of Computing', '4', 'A'],
+    ['2025-2026 Semester I', 'CS 201', 'Theory of Computing', '4', 'F'],
+    ['2024-2025 Semester I', 'FP 100', 'Foundation Programme', '4', 'P'],
+    ['2024-2025 Semester I', 'PE 101', 'Physical Education', '0', 'P'],
+  ];
+  const text = (cell, row) => PAGE.map(r => r.join(cell)).join(row);
+  const run = (plan, pasted) => {
+    const { rows } = parsePortal(pasted), year = admissionYear(rows, plan.year), all = reviewPortal(plan, rows, year);
+    return { all, result: actions.importCourses(plan, all.filter(r => r.on), year, currentAfter(plan, all, year)) };
+  };
+  const empty = (year = 2024) => ({ ...actions.freshPlan('CS', year), cur: 5 });
+  const find = (p, code) => p.courses.find(c => c.code === code);
+
+  it.each([['tabs', '\t', '\n'], ['lines', '\n', '\n'], ['spaces', ' ', '\n'], ['one line', ' ', ' ']])('reads rows separated by %s', (_, cell, row) => {
+    const { rows, unread } = parsePortal('Academic Period\tCourse No\n' + text(cell, row));
+    expect(unread).toEqual([]);
+    expect(rows.map(r => [r.code, r.title, String(r.cr), r.grade])).toEqual(PAGE.map(r => [r[1].replace(' ', ''), ...r.slice(2)]));
+  });
+  it('places courses by academic year and basket, and leaves out the viva and failed attempts', () => {
+    const p = empty();
+    expect(run(p, text('\t', '\n')).result).toEqual({ added: 7, updated: 0 });
+    expect(find(p, 'CS329')).toMatchObject({ term: 5, b: 'dc' });
+    expect(find(p, 'CS499-I')).toMatchObject({ term: 5, b: 'opc', kind: 'project' });
+    expect(find(p, 'CS613')).toMatchObject({ b: 'de' });
+    expect(find(p, 'HS326')).toMatchObject({ term: 4.5, b: 'hse' });
+    expect(find(p, 'FP100')).toMatchObject({ term: 1, b: 'fp' });
+    expect(p.courses.filter(c => c.code === 'CS201').map(c => c.term)).toEqual([4]);
+    expect(find(p, 'IN105')).toBeUndefined();
+    expect(p.terms).toContain(4.5);
+    expect(p.cur).toBe(6);
+  });
+  it('corrects the admission year from the Foundation Programme', () => {
+    const p = empty(2025);
+    run(p, text('\t', '\n'));
+    expect([p.year, find(p, 'FP100').term]).toEqual([2024, 1]);
+  });
+  it('changes nothing when pasted again', () => {
+    const p = empty();
+    run(p, text('\t', '\n'));
+    const before = structuredClone(p.courses);
+    expect(run(p, text('\t', '\n')).result).toEqual({ added: 0, updated: 0 });
+    expect(p.courses).toEqual(before);
+  });
+  it('moves planned courses and fills slots instead of adding duplicates', () => {
+    const p = planned('CS', 2024, 'path'), n = p.courses.length;
+    p.courses.find(c => c.code === 'CS329').term = 7;
+    run(p, text('\t', '\n'));
+    expect(find(p, 'CS329').term).toBe(5);
+    expect(p.courses).toHaveLength(n);
+  });
+  it('keeps ungraded courses and stays in their semester', () => {
+    const p = { ...empty(), cur: 4 };
+    run(p, '2026-2027 Semester I\tCS 330\tOperating Systems\nNote:\n1. Please note');
+    expect(find(p, 'CS330')).toMatchObject({ cr: 4, term: 5 });
+    expect(p.cur).toBe(5);
+  });
+  it.each(['CS232(N)', 'CS 232 (N)', 'CS 232(n)'])('reads %s as CS232', code => {
+    for (const cell of ['\t', '\n', ' ']) {
+      const { rows, unread } = parsePortal(['2025-2026 Semester II', code, 'Some Course (N)', '4', 'A'].join(cell));
+      expect(unread).toEqual([]);
+      expect(rows).toMatchObject([{ code: 'CS232', title: 'Some Course (N)', cr: 4, grade: 'A' }]);
+    }
+  });
+  it('treats only F as a fail', () => {
+    const on = grade => reviewPortal(empty(), parsePortal(`2026-2027 Semester I\tCS 330\tOperating Systems\t4\t${grade}`).rows, 2024)[0].on;
+    expect(['A+', 'C-', 'D', 'E', 'P', 'F'].map(on)).toEqual([true, true, true, true, true, false]);
+  });
+  it('reports what it cannot read', () => {
+    expect(parsePortal('2026-2027 Semester IV\tCS 330\tOperating Systems\t4\tA').unread).toHaveLength(1);
+    expect(parsePortal('2026-2027 Semester I\tCS 330\tOperating Systems\t4\tA\nCS 331\tComputer Networks').unread).toEqual(['CS 331 Computer Networks']);
+    expect(parsePortal('hello')).toEqual({ rows: [], unread: [] });
   });
 });

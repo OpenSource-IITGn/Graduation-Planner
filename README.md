@@ -21,6 +21,7 @@ npm run build    # production build in dist/
 | `src/lib/engine.js` | Works out baskets, checks, minors and totals from a plan. Never changes the plan. |
 | `src/lib/actions.js` | Everything that changes a plan. |
 | `src/lib/planFile.js` | Reads and writes plan files. |
+| `src/lib/portal.js` | Reads courses copied from the institute portal's grade page. |
 | `src/hooks/usePlan.js` | Current plan, undo and local storage. |
 | `src/components/` | The interface. |
 | `docs/gradplan-format.md` | The plan file format. |
