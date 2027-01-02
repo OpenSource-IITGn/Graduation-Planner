@@ -50,7 +50,7 @@ export default function App() {
   const importCourses = (rows, year, cur) => {
     close();
     const { added, updated } = change(p => actions.importCourses(p, rows, year, cur));
-    toast(`${[added && `Added ${added}`, updated && `updated ${updated}`].filter(Boolean).join(', ').replace(/^u/, 'U')} from the ims. Check the baskets. Undo reverses it.`);
+    toast(`${[added && `Added ${added}`, updated && `updated ${updated}`].filter(Boolean).join(', ').replace(/^u/, 'U')} from the ims. Check the baskets and minors. Undo reverses it.`);
   };
   const addToGoal = goal => {
     const oe = engine.basket('oe');
