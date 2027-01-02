@@ -16,7 +16,7 @@ export default function Goals({ engine, change, onOpen, onAdd }) {
     <section>
       <div className="row sp">
         <h2>Minors and honours</h2>
-        <select id="addgoal" aria-label="Add a minor or honours" value="" onChange={e => { const g = e.target.value; if (g) change(p => { p.goals.push(g); }); }}>
+        <select id="addgoal" aria-label="Add a minor or honours" value="" onChange={e => { const g = e.target.value; if (g) change(p => actions.addGoal(p, g)); }}>
           <Options items={[['', 'Add a minor or honours…'], ...choices]} />
         </select>
       </div>

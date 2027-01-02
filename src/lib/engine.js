@@ -94,6 +94,12 @@ export function createEngine(plan) {
     plan.courses.filter(c => c.b === 'oe' && plan.goals.includes(c.goal))
       .sort((a, b) => (a.ph || 0) - (b.ph || 0) || a.term - b.term).slice(0, 2).map(c => c.id));
 
+  // Is this one of the minor's own courses? Honours has no list, so nothing qualifies by itself
+  const qualifies = (c, g) => {
+    const M = MINORS[g] || {};
+    return !c.ph && ((!!M.list && inList(c, M.list)) || (!!M.pre && /^[A-Z]*/.exec(c.code)[0] === M.pre));
+  };
+
   function goalState(g) {
     const M = MINORS[g] || {}, shared = sharedOE(), cnt = [], out = [];
     let proj = 0, onl = 0, opt = 0;
@@ -227,5 +233,5 @@ export function createEngine(plan) {
     return o.join('\n');
   }
 
-  return { plan, programme, baskets, basket, inBasket, missing, fits, split, suggest, basketFor, onlineRule, sharedOE, goalState, totals, checks, verdict, asText };
+  return { plan, programme, baskets, basket, inBasket, missing, fits, split, suggest, basketFor, onlineRule, sharedOE, qualifies, goalState, totals, checks, verdict, asText };
 }

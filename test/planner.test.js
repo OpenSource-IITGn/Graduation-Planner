@@ -5,6 +5,7 @@ import { MINORS } from '../src/data/minors.js';
 import * as actions from '../src/lib/actions.js';
 import { createEngine } from '../src/lib/engine.js';
 import { admissionYear, currentAfter, parsePortal, reviewPortal } from '../src/lib/portal.js';
+import { total } from '../src/lib/format.js';
 import { planFileName, readPlanFile, writePlanFile } from '../src/lib/planFile.js';
 
 const planned = (prog, year, mode) => { const p = actions.freshPlan(prog, year); p.cur = 1; actions.startAgain(p, mode); return p; };
@@ -165,5 +166,76 @@ describe('courses pasted from the portal', () => {
     expect(parsePortal('2026-2027 Semester IV\tCS 330\tOperating Systems\t4\tA').unread).toHaveLength(1);
     expect(parsePortal('2026-2027 Semester I\tCS 330\tOperating Systems\t4\tA\nCS 331\tComputer Networks').unread).toEqual(['CS 331 Computer Networks']);
     expect(parsePortal('hello')).toEqual({ rows: [], unread: [] });
+  });
+});
+
+describe('minors and pasted courses', () => {
+  const CSE = ['ES 242', 'CS 330', 'CS 331', 'CS 329', 'CS 201'];
+  const empty = (prog = 'ME') => ({ ...actions.freshPlan(prog, 2024), cur: 3 });
+  const paste = (p, codes) => {
+    const text = codes.map((c, i) => `${2025 + (i >> 2)}-${2026 + (i >> 2)} Semester ${i % 4 > 1 ? 'II' : 'I'}\t${c}\tTitle ${c}\t4\tA`).join('\n');
+    actions.importCourses(p, reviewPortal(p, parsePortal(text).rows, 2024).filter(r => r.on), 2024, 6);
+    return p;
+  };
+  const state = (p, g) => createEngine(p).goalState(g);
+
+  it('count pasted courses toward a minor already added', () => {
+    const p = empty();
+    actions.addGoal(p, 'cse'); paste(p, CSE);
+    expect(state(p, 'cse')).toMatchObject({ cr: 20, done: true, out: [] });
+    expect(p.courses.filter(c => c.b === 'oe')).toHaveLength(2);
+  });
+  it('fill the slots reserved for the minor', () => {
+    const p = empty();
+    actions.addGoal(p, 'cse'); actions.fillGoal(p, 'cse'); paste(p, CSE);
+    expect(state(p, 'cse')).toMatchObject({ cr: 20, slots: 0, out: [] });
+    expect(p.courses).toHaveLength(5);
+  });
+  it('fill reserved slots that are open electives', () => {
+    const p = planned('ME', 2024, 'path'), n = p.courses.length;
+    actions.addGoal(p, 'cse'); actions.fillGoal(p, 'cse');
+    const extra = p.courses.length - n;
+    paste(p, CSE);
+    expect(state(p, 'cse')).toMatchObject({ cr: 20, slots: 0, out: [] });
+    expect(p.courses).toHaveLength(n + extra);
+  });
+  it('use up empty open electives when no slots are reserved', () => {
+    const p = planned('ME', 2024, 'path');
+    actions.addGoal(p, 'cse'); paste(p, CSE);
+    expect(state(p, 'cse').cr).toBe(20);
+    expect(total(p.courses.filter(c => c.b === 'oe'))).toBe(16);
+  });
+  it('count courses already in the plan when a minor is added, sharing at most two open electives', () => {
+    const p = paste(empty(), CSE), baskets = p.courses.map(c => c.b);
+    actions.addGoal(p, 'cse');
+    const s = state(p, 'cse');
+    expect(s.cnt.filter(c => c.b === 'oe')).toHaveLength(2);
+    expect(s.cr).toBe(8 + 4 * baskets.filter(b => b === 'x').length);
+    expect(s.out).toEqual([]);
+    expect(p.courses.map(c => c.b)).toEqual(baskets);
+  });
+  it('leave base courses, other subjects and honours alone', () => {
+    const p = empty();
+    actions.addGoal(p, 'hon'); actions.addGoal(p, 'cse'); paste(p, ['ME 206', 'ES 214', 'MA 202', 'CS 330']);
+    expect(p.courses.filter(c => c.goal).map(c => [c.code, c.goal])).toEqual([['CS330', 'cse']]);
+  });
+  it('count each course toward one minor only', () => {
+    const p = empty('CE');
+    actions.addGoal(p, 'cse'); actions.addGoal(p, 'ai'); paste(p, [...CSE, 'CS 303', 'ES 335']);
+    expect(state(p, 'cse').cr).toBe(20);
+    expect(state(p, 'ai').cr).toBe(8);
+    expect(createEngine(p).sharedOE().size).toBe(2);
+  });
+  it('do not take Materials courses for Management', () => {
+    const p = empty('EE');
+    actions.addGoal(p, 'mgmt'); paste(p, ['MSE 605', 'MSE 632']);
+    expect(p.courses.every(c => !c.goal)).toBe(true);
+  });
+  it('keep a course the student took off the minor when pasted again', () => {
+    const p = empty();
+    actions.addGoal(p, 'cse'); paste(p, CSE);
+    p.courses[0].goal = '';
+    paste(p, CSE);
+    expect(p.courses[0].goal).toBe('');
   });
 });
