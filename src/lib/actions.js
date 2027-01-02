@@ -48,26 +48,60 @@ export function retarget(plan, prog, year) {
 export function saveCourse(plan, id, fields) {
   const old = plan.courses.find(c => c.id === id);
   if (old) { Object.assign(old, fields, { ph: 0 }); return false; }
-  const s = plan.courses.filter(c => c.ph && c.b === fields.b && c.goal === fields.goal && +c.cr === +fields.cr)
-    .sort((a, b) => Math.abs(a.term - fields.term) - Math.abs(b.term - fields.term))[0];
+  // a minor's course takes a slot reserved for that minor first, then an unreserved one
+  const s = plan.courses.filter(c => c.ph && c.b === fields.b && (c.goal === fields.goal || !c.goal) && +c.cr === +fields.cr)
+    .sort((a, b) => (b.goal === fields.goal) - (a.goal === fields.goal) || Math.abs(a.term - fields.term) - Math.abs(b.term - fields.term))[0];
   if (s) Object.assign(s, fields, { ph: 0 });
   else plan.courses.push({ id: uid(), ph: 0, ...fields });
   return !!s;
 }
 
+// Would this course, not yet counted toward anything, help a minor that still needs courses?
+function helps(plan, engine, c, g) {
+  if (!engine.qualifies(c, g) || engine.goalState(g).done) return false;
+  const trial = { ...c, id: '', b: 'x', goal: g };
+  plan.courses.push(trial);
+  const ok = engine.goalState(g).cnt.includes(trial);
+  plan.courses.pop();
+  return ok;
+}
+
+// Where a new course goes: {b, goal}. One that fits the base degree stays there. Otherwise it
+// counts toward the first minor it helps, as a shared open elective if there is room for one.
+function place(plan, engine, c) {
+  const b = engine.suggest(c);
+  const goal = (b === 'oe' || b === 'x') && plan.goals.find(g => helps(plan, engine, c, g));
+  if (!goal) return { b, goal: '' };
+  const reserved = plan.courses.filter(s => s.ph && s.goal === goal && +s.cr === +c.cr).map(s => s.b);
+  if (reserved.length) return { b: reserved.includes('oe') ? 'oe' : 'x', goal };
+  return { b: b === 'oe' && engine.sharedOE().size < 2 ? 'oe' : 'x', goal };
+}
+
+// Start a minor or honours, counting the courses already in the plan that qualify.
+// They keep their baskets, so at most two open electives are counted.
+export function addGoal(plan, g) {
+  if (plan.goals.includes(g)) return;
+  plan.goals.push(g);
+  const engine = createEngine(plan);
+  for (const c of real(plan.courses).sort((a, b) => a.term - b.term)) {
+    if (c.goal || !(c.b === 'x' || (c.b === 'oe' && engine.sharedOE().size < 2))) continue;
+    if (helps(plan, engine, c, g)) c.goal = g;
+  }
+}
+
 // Bring in courses from the ims (rows from reviewPortal), oldest first so that earlier
-// courses fill the baskets first. Courses already in the plan keep their basket.
+// courses fill the baskets first. Courses already in the plan keep their basket and minor.
 export function importCourses(plan, rows, year, cur) {
   if (year !== plan.year) retarget(plan, plan.prog, year);
   plan.cur = cur;
   plan.terms = [...new Set([...plan.terms, ...rows.map(r => r.term), ...(cur === 99 ? [] : [cur])])].sort((a, b) => a - b);
-  const { suggest } = createEngine(plan); // reads plan.courses live as they are added
+  const engine = createEngine(plan); // reads plan.courses live as they are added
   let added = 0, updated = 0;
   for (const { match, code, title, cr, term, kind } of [...rows].sort((a, b) => a.term - b.term)) {
     const old = match && plan.courses.find(c => c.id === match);
     if (old) { Object.assign(old, { code, title, cr, term }); updated++; continue; }
-    const c = { code, title, cr, term, kind, plat: '', goal: '', okd: 0 };
-    saveCourse(plan, null, { ...c, b: suggest(c) });
+    const c = { code, title, cr, term, kind, plat: '', okd: 0 };
+    saveCourse(plan, null, { ...c, ...place(plan, engine, c) });
     added++;
   }
   return { added, updated };
